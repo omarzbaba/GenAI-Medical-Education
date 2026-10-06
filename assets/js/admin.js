@@ -76,7 +76,7 @@ async function renderStats(db) {
       getDocs(query(collection(db, "feedback"), where("status", "==", "new")))
     ]);
     const stats = [
-      ["Users", usersSnap.size],
+      ["New accounts", usersSnap.size],
       ["Submissions", subsSnap.size, pendingSubsSnap.size + " pending"],
       ["Comments", commentsSnap.size, pendingCommentsSnap.size + " pending"],
       ["Feedback", feedbackSnap.size, newFeedbackSnap.size + " new"]
@@ -228,10 +228,56 @@ async function renderAnalytics(db) {
 }
 
 // ---------------------------------------------------------------------------
+// Visitors — old-site registrations (access_log) vs. new accounts (users)
+// ---------------------------------------------------------------------------
+
+async function renderVisitors(db) {
+  const el = document.getElementById("panel-visitors");
+  el.innerHTML = '<p class="note">Loading…</p>';
+  const [logSnap, usersSnap] = await Promise.all([
+    getDocs(query(collection(db, "access_log"), orderBy("timestamp", "desc"))),
+    getDocs(collection(db, "users"))
+  ]);
+  const accountEmails = new Set();
+  usersSnap.forEach((d) => accountEmails.add(String(d.data().email || "").toLowerCase()));
+
+  // One row per email: access_log has a doc per visit.
+  const byEmail = new Map();
+  logSnap.forEach((d) => {
+    const v = d.data();
+    const key = String(v.email || "").toLowerCase();
+    if (!key) return;
+    const prev = byEmail.get(key);
+    if (!prev) byEmail.set(key, { ...v, visits: 1, last: v.timestamp });
+    else prev.visits += 1;
+  });
+  const rows = [...byEmail.values()];
+  const linked = rows.filter((r) => accountEmails.has(String(r.email).toLowerCase())).length;
+
+  el.innerHTML = `
+    <div class="admin-stats">
+      <div class="admin-stat"><span class="n">${rows.length}</span><span class="label">old-site registrants</span></div>
+      <div class="admin-stat"><span class="n">${linked}</span><span class="label">have a new account</span></div>
+      <div class="admin-stat"><span class="n">${rows.length - linked}</span><span class="label">not yet signed in</span></div>
+    </div>
+    <p class="note">Registrants from the original library's access form. They keep their history automatically: signing in on this site with the same email prefills their profile and links their old comments and submissions.</p>`;
+  rows.forEach((r) => {
+    const hasAccount = accountEmails.has(String(r.email).toLowerCase());
+    const row = document.createElement("div");
+    row.className = "admin-row";
+    row.innerHTML = `
+      <div class="meta">${fmtTs(r.last)} · ${escapeHtml(r.role)} · ${r.visits} visit${r.visits === 1 ? "" : "s"} · <strong>${hasAccount ? "account created" : "no account yet"}</strong></div>
+      <strong>${escapeHtml(r.name)}</strong> &lt;${escapeHtml(r.email)}&gt;
+      <div class="body">${escapeHtml(r.institution || "")}</div>`;
+    el.appendChild(row);
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Tabs + boot
 // ---------------------------------------------------------------------------
 
-const TABS = ["submissions", "comments", "feedback", "analytics"];
+const TABS = ["submissions", "comments", "feedback", "analytics", "visitors"];
 function showTab(which) {
   TABS.forEach((t) => {
     document.getElementById("panel-" + t).hidden = t !== which;
@@ -252,7 +298,8 @@ async function boot(user) {
     renderSubmissions(db),
     renderComments(db),
     renderFeedback(db),
-    renderAnalytics(db)
+    renderAnalytics(db),
+    renderVisitors(db)
   ]);
 }
 
