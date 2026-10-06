@@ -74,9 +74,19 @@
   }
 
   var timer = null;
+  var logTimer = null;
+  var lastLogged = "";
   input.addEventListener("input", function () {
     clearTimeout(timer);
     timer = setTimeout(run, 160);
+    // Log the query only after typing settles, once per distinct query.
+    clearTimeout(logTimer);
+    logTimer = setTimeout(function () {
+      var q = input.value.trim().toLowerCase();
+      if (q.length < 3 || q === lastLogged) return;
+      lastLogged = q;
+      try { window.analytics && window.analytics.track("search", { query: q }); } catch (_) {}
+    }, 1200);
   });
   // Clicking a result navigates within library.html; clear the filter so
   // the detail view is visible.

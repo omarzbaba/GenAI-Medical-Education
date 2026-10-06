@@ -21,6 +21,7 @@
     btn.textContent = "Copy";
     btn.addEventListener("click", function () {
       navigator.clipboard.writeText(pre.textContent.trim()).then(function () {
+        try { window.analytics && window.analytics.track("copy"); } catch (_) {}
         btn.textContent = "Copied";
         btn.classList.add("-done");
         setTimeout(function () {

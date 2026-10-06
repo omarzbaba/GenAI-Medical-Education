@@ -207,6 +207,10 @@
       btn.textContent = "Copy";
       btn.addEventListener("click", function () {
         navigator.clipboard.writeText(pre.innerText.trim()).then(function () {
+          try {
+            var m = /^#\/(library\/pillar-[^#?]+\.md)$/.exec(window.location.hash);
+            window.analytics && window.analytics.track("copy", { prompt_path: m ? m[1] : "" });
+          } catch (_) {}
           btn.textContent = "Copied";
           btn.classList.add("-done");
           setTimeout(function () {

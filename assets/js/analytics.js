@@ -62,7 +62,24 @@
       } catch (_) { /* token may already be init on default app — non-fatal */ }
     }
     const db = fs.getFirestore(app);
-    return { db, fs, authMod };
+    const appMod = await import("https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js");
+    return { db, fs, authMod, appMod };
+  }
+
+  // On a prompt detail route (#/library/pillar-N/.../prompts/x.md), views
+  // are attributed to that prompt so per-prompt counts are possible.
+  function promptPathFromHash() {
+    const m = /^#\/(library\/pillar-[^#?]+\.md)$/.exec(window.location.hash);
+    return m ? m[1] : "";
+  }
+
+  async function currentUid(firebase) {
+    try {
+      const { authMod, appMod } = firebase;
+      const auth = authMod.getAuth(appMod.getApp());
+      if (auth.authStateReady) await auth.authStateReady();
+      return auth.currentUser ? auth.currentUser.uid : "";
+    } catch (_) { return ""; }
   }
 
   async function track(type, payload) {
@@ -75,19 +92,21 @@
       path: currentPath(),
       referrer: trunc(document.referrer || "", 500),
       query: trunc((payload && payload.query) || "", 200).replace(/[\r\n\t]+/g, " "),
-      prompt_path: trunc((payload && payload.prompt_path) || "", 300)
+      prompt_path: trunc((payload && payload.prompt_path) || promptPathFromHash(), 300),
+      uid: "",
+      email: ""
     };
 
     queue.push(event);
 
     if (!firebaseReady) firebaseReady = loadFirebase();
     try {
-      const { db, fs, authMod } = await firebaseReady;
-      const auth = authMod.getAuth();
-      const uid = auth.currentUser ? auth.currentUser.uid : null;
+      const firebase = await firebaseReady;
+      const { db, fs } = firebase;
+      const uid = await currentUid(firebase);
       while (queue.length > 0) {
         const e = queue.shift();
-        if (uid) e.uid = uid;
+        e.uid = uid;
         try {
           await fs.addDoc(fs.collection(db, "page_events"), {
             timestamp: fs.serverTimestamp(),
